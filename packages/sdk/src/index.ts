@@ -62,6 +62,8 @@ export const getUserProjects = getUserProjectsUtil
 export const createProject = createProjectUtil
 
 // Export types
+import type { GlossaryModification } from './utils/project.js'
+export type { GlossaryModification }
 export type {
   PartialConfiguration,
   Configuration,
@@ -302,41 +304,49 @@ export interface FrenglishSDK {
   setTestMode(isTestMode: boolean): Promise<Project>;
 
   /**
-   * Saves glossary entries for a project.
+   * Adds or updates glossary terms. Terms not named are kept.
+   * Send one entry per target language, each with a `glossary` file whose content is a JSON
+   * string mapping source term to translation:
    *
-   * @param entries - Array of glossary entries to save
+   *   [{ language: 'fr', files: [{ fileId: 'glossary', content: JSON.stringify({ bot: 'agent' }) }] }]
+   *
+   * @param entries - Glossary entries to save
    * @returns {Promise<{ success: boolean }>} A promise that resolves to success status
    * @throws {Error} If the request fails or the API responds with an error
    */
-  saveGlossaryEntries(entries: any[]): Promise<{ success: boolean }>;
+  saveGlossaryEntries(entries: TranslationResponse[]): Promise<{ success: boolean }>;
 
   /**
-   * Get glossary entries for a project.
+   * Gets the project's glossary: one entry per target language, in the same shape
+   * saveGlossaryEntries takes.
    *
-   * @param entries - Array of glossary entries to save
-   * @returns {Promise<TranslationResponse>} A promise that resolves to success status
+   * @returns {Promise<TranslationResponse[]>} One entry per target language
    * @throws {Error} If the request fails or the API responds with an error
    */
-  getGlossaryEntries(): Promise<TranslationResponse>;
+  getGlossaryEntries(): Promise<TranslationResponse[]>;
 
   /**
-   * Modifies glossary entries for a project.
+   * Changes glossary terms in one target language. A changed source text (`newKey`)
+   * applies to every language; the translation (`newValue`) only to `language`.
    *
-   * @param entries - Array of glossary entries to modify
-   * @returns {Promise<{ success: boolean }>} A promise that resolves to success status
+   * @param entries - The terms to change
+   * @param language - The target language to change. Required when the project has more
+   *   than one target language; the API answers 400 without it.
+   * @returns The language changed and how many terms were updated
    * @throws {Error} If the request fails or the API responds with an error
    */
-  modifyGlossaryEntries(entries: any[]): Promise<{ success: boolean }>;
+  modifyGlossaryEntries(entries: GlossaryModification[], language?: string): Promise<{ success: boolean, language: string, updated: number }>;
 
   /**
-   * Deletes glossary entries for a project.
+   * Deletes glossary terms, named by their source text.
    *
-   * @param entries - Array of glossary entries to delete
-   * @param language - Optional language code for the entries to delete
-   * @returns {Promise<any>} A promise that resolves to the deletion result
+   * @param entries - Source texts of the terms to delete
+   * @param language - Delete only this target language's translation. Omit it to delete
+   *   each term entirely, in every language.
+   * @returns How many glossary entries were removed
    * @throws {Error} If the request fails or the API responds with an error
    */
-  deleteGlossaryEntries(entries: string[], language?: string): Promise<any>;
+  deleteGlossaryEntries(entries: string[], language?: string): Promise<{ success: boolean, removed: number }>;
 }
 
 /**
@@ -449,8 +459,8 @@ export function FrenglishSDK(apiKey: string): FrenglishSDK {
       return getGlossaryEntriesUtil(apiKey)
     },
 
-    modifyGlossaryEntries: async (entries) => {
-      return modifyGlossaryEntriesUtil(apiKey, entries)
+    modifyGlossaryEntries: async (entries, language) => {
+      return modifyGlossaryEntriesUtil(apiKey, entries, language)
     },
 
     deleteGlossaryEntries: async (entries, language) => {

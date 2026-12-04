@@ -202,16 +202,24 @@ export async function setTestMode(apiKey: string, isTestMode: boolean): Promise<
   })
 }
 
+/** One glossary term to change: its source text (old and new) and its translation (old and new). */
+export interface GlossaryModification {
+  oldKey: string
+  newKey: string
+  oldValue: string
+  newValue: string
+}
+
 /**
- * Get glossary entries to the project.
+ * Gets the project's glossary: one entry per target language, each with a single
+ * `glossary` file whose content is a JSON string mapping source term to translation.
  *
- * @param apiKey - The API key for authentication
- * @param entries - Glossary entries to save
- * @returns A promise that resolves to a TranslationResponse
+ * @param apiKey - The private API key of the project
+ * @returns A promise that resolves to one TranslationResponse per target language
  * @throws {Error} If the request fails or the API responds with an error
  */
-export async function getGlossaryEntries(apiKey: string): Promise<TranslationResponse> {
-  const response = await apiRequest<TranslationResponse>('/api/project/get-project-glossary', {
+export async function getGlossaryEntries(apiKey: string): Promise<TranslationResponse[]> {
+  const response = await apiRequest<TranslationResponse[]>('/api/project/get-project-glossary', {
     body: {
       apiKey
     }
@@ -221,9 +229,14 @@ export async function getGlossaryEntries(apiKey: string): Promise<TranslationRes
 }
 
 /**
- * Saves glossary entries to the project.
+ * Adds or updates glossary terms. Terms not named are kept.
  *
- * @param apiKey - The API key for authentication
+ * Send one entry per target language, each with a `glossary` file whose content is a JSON
+ * string mapping source term to translation:
+ *
+ *   [{ language: 'fr', files: [{ fileId: 'glossary', content: JSON.stringify({ bot: 'agent' }) }] }]
+ *
+ * @param apiKey - The private API key of the project
  * @param entries - Glossary entries to save
  * @returns A promise that resolves to a success status
  * @throws {Error} If the request fails or the API responds with an error
@@ -240,17 +253,21 @@ export async function saveGlossaryEntries(apiKey: string, entries: TranslationRe
 }
 
 /**
- * Modifies existing glossary entries for the project.
+ * Changes glossary terms in one target language. A changed source text (`newKey`)
+ * applies to every language; the translation (`newValue`) only to `language`.
  *
- * @param apiKey - The API key for authentication
- * @param entries - Array of modified glossary entries with oldKey, newKey, oldValue, and newValue
- * @returns A promise that resolves to a success status
+ * @param apiKey - The private API key of the project
+ * @param entries - The terms to change
+ * @param language - The target language to change. Required when the project has more
+ *   than one target language; the API answers 400 without it.
+ * @returns A promise that resolves to the language changed and how many terms were updated
  * @throws {Error} If the request fails or the API responds with an error
  */
 export async function modifyGlossaryEntries(
   apiKey: string,
-  entries: Array<{oldKey: string, newKey: string, oldValue: string, newValue: string}>
-): Promise<{ success: boolean }> {
+  entries: GlossaryModification[],
+  language?: string
+): Promise<{ success: boolean, language: string, updated: number }> {
   // The API expects entries as a string in a specific format
   const formattedEntries = [{
     files: [{
@@ -258,10 +275,11 @@ export async function modifyGlossaryEntries(
     }]
   }]
 
-  const response = await apiRequest<{ success: boolean }>('/api/project/modify-project-glossary-entries', {
+  const response = await apiRequest<{ success: boolean, language: string, updated: number }>('/api/project/modify-project-glossary-entries', {
     body: {
       apiKey,
-      entries: formattedEntries
+      entries: formattedEntries,
+      ...(language ? { language } : {})
     }
   })
 
@@ -269,24 +287,25 @@ export async function modifyGlossaryEntries(
 }
 
 /**
- * Deletes glossary entries from the project.
+ * Deletes glossary terms, named by their source text.
  *
- * @param apiKey - The API key for authentication
- * @param entries - Array of glossary entries to delete
- * @param language - Optional language to filter deletions
- * @returns A promise that resolves to the result of the deletion
+ * @param apiKey - The private API key of the project
+ * @param entries - Source texts of the terms to delete
+ * @param language - Delete only this target language's translation. Omit it to delete
+ *   each term entirely, in every language.
+ * @returns A promise that resolves to how many glossary entries were removed
  * @throws {Error} If the request fails or the API responds with an error
  */
 export async function deleteGlossaryEntries(
   apiKey: string,
   entries: string[],
   language?: string
-): Promise<{ success: boolean }> {
-  const response = await apiRequest<{ success: boolean }>('/api/project/delete-project-glossary-entries', {
+): Promise<{ success: boolean, removed: number }> {
+  const response = await apiRequest<{ success: boolean, removed: number }>('/api/project/delete-project-glossary-entries', {
     body: {
       apiKey,
       entries,
-      language
+      ...(language ? { language } : {})
     }
   })
 
